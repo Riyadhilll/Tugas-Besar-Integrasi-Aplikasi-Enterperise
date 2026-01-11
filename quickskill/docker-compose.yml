@@ -1,0 +1,110 @@
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15
+    container_name: quickskill-db
+    environment:
+      POSTGRES_DB: quickskill
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin123
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - quickskill-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # User Service
+  user-service:
+    build: ./backend/user-service
+    container_name: user-service
+    ports:
+      - "3001:3001"
+    environment:
+      DATABASE_URL: postgresql://admin:admin123@postgres:5432/quickskill
+      JWT_SECRET: your-secret-key-here-change-in-production
+      PORT: 3001
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - quickskill-network
+    restart: unless-stopped
+
+  # Course Service
+  course-service:
+    build: ./backend/course-service
+    container_name: course-service
+    ports:
+      - "3002:3002"
+    environment:
+      DATABASE_URL: postgresql://admin:admin123@postgres:5432/quickskill
+      JWT_SECRET: your-secret-key-here-change-in-production
+      PORT: 3002
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - quickskill-network
+    restart: unless-stopped
+
+  # Quiz Service
+  quiz-service:
+    build: ./backend/quiz-service
+    container_name: quiz-service
+    ports:
+      - "3003:3003"
+    environment:
+      DATABASE_URL: postgresql://admin:admin123@postgres:5432/quickskill
+      JWT_SECRET: your-secret-key-here-change-in-production
+      PORT: 3003
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - quickskill-network
+    restart: unless-stopped
+
+  # API Gateway
+  api-gateway:
+    build: ./backend/api-gateway
+    container_name: api-gateway
+    ports:
+      - "3000:3000"
+    environment:
+      USER_SERVICE_URL: http://user-service:3001
+      COURSE_SERVICE_URL: http://course-service:3002
+      QUIZ_SERVICE_URL: http://quiz-service:3003
+      PORT: 3000
+    depends_on:
+      - user-service
+      - course-service
+      - quiz-service
+    networks:
+      - quickskill-network
+    restart: unless-stopped
+
+  # Frontend
+  frontend:
+    build: ./frontend
+    container_name: quickskill-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - api-gateway
+    networks:
+      - quickskill-network
+    restart: unless-stopped
+
+networks:
+  quickskill-network:
+    driver: bridge
+
+volumes:
+  postgres-data:
